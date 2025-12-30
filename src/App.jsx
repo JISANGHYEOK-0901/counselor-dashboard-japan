@@ -1,16 +1,13 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { RefreshCw, TrendingUp, Trash2, ArrowRightCircle, X, Download, Moon, Sun } from 'lucide-react';
 import { readData, processWeeklyAnalysis, processPerformanceReport, processRevenueSummary } from './utils/dataProcessor';
 import { generateMonthlyReportExcel } from './utils/excelGenerator';
 
 import UploadBox from "./components/UploadBox";
 import DashboardView from "./components/DashboardView";
-import AdManager from "./components/AdManager";
 import RevenuePage from "./components/RevenuePage";
 import EmptyState from "./components/EmptyState";
-// import WorkLogPage from "./components/WorkLogPage"; 
 import SixMonthReport from './components/SixMonthReport';
-import AiChatbot from './components/AiChatbot';
 import UsageGuide from './components/UsageGuide';
 
 const GlobalDarkStyle = () => (
@@ -40,17 +37,13 @@ function App() {
   const [persistedData, setPersistedData] = useState(() => JSON.parse(localStorage.getItem('dashboardData')) || { weekly: null, monthly: null, report: null, revSummary: null });
   const [tempFiles, setTempFiles] = useState(() => JSON.parse(localStorage.getItem('rawDataStorage')) || { lastWeek: null, thisWeek: null, lastMonth: null, thisMonth: null });
   
-  // [수정 1] 성과보고서 파일 상태 (상반기 '1' / 하반기 '2' 분리 저장)
   const [reportFiles, setReportFiles] = useState(() => {
     const saved = localStorage.getItem('reportFiles');
     return saved ? JSON.parse(saved) : { '1': Array(6).fill(null), '2': Array(6).fill(null) };
   });
 
-  const [manualAdData, setManualAdData] = useState(() => JSON.parse(localStorage.getItem('manualAdData')) || null);
-
   const [activeTab, setActiveTab] = useState('weekly');
   const [memo, setMemo] = useState(() => JSON.parse(localStorage.getItem('dashboardMemo')) || {});
-  const [adHistory, setAdHistory] = useState(() => JSON.parse(localStorage.getItem('adHistory')) || {});
   const [workLogs, setWorkLogs] = useState(() => JSON.parse(localStorage.getItem('workLogs')) || { remarks: [], recruitments: [], interviews: [] });
 
   const [pasteModal, setPasteModal] = useState({ open: false, target: '' });
@@ -59,12 +52,8 @@ function App() {
 
   useEffect(() => localStorage.setItem('dashboardData', JSON.stringify(persistedData)), [persistedData]);
   useEffect(() => localStorage.setItem('dashboardMemo', JSON.stringify(memo)), [memo]);
-  useEffect(() => localStorage.setItem('adHistory', JSON.stringify(adHistory)), [adHistory]);
   useEffect(() => localStorage.setItem('rawDataStorage', JSON.stringify(tempFiles)), [tempFiles]);
   useEffect(() => localStorage.setItem('workLogs', JSON.stringify(workLogs)), [workLogs]);
-  useEffect(() => localStorage.setItem('manualAdData', JSON.stringify(manualAdData)), [manualAdData]);
-  
-  // [수정 2] 성과보고서 파일 상태 저장
   useEffect(() => localStorage.setItem('reportFiles', JSON.stringify(reportFiles)), [reportFiles]);
 
   useEffect(() => {
@@ -88,22 +77,10 @@ function App() {
     if (file) {
       try {
         const d = await readData(file, 'file');
-        if (key === 'manualAd') {
-            const processed = processWeeklyAnalysis(d, []); 
-            setManualAdData({ data: processed, name: file.name });
-            alert("개별 상담사 명단이 추가되었습니다.");
-        } else {
-            setTempFiles(p => ({ ...p, [key]: { data: d, name: file.name } }));
-        }
+        setTempFiles(p => ({ ...p, [key]: { data: d, name: file.name } }));
       } catch (err) { alert("오류: " + err.message); }
       e.target.value = null;
     }
-  };
-
-  const resetManualAdData = () => {
-      if(confirm('개별 추가된 상담사 데이터를 초기화하시겠습니까?')) {
-          setManualAdData(null);
-      }
   };
 
   const handlePaste = async (text) => {
@@ -135,10 +112,8 @@ function App() {
       localStorage.clear();
       setPersistedData({ weekly: null, monthly: null, report: null, revSummary: null });
       setTempFiles({ lastWeek: null, thisWeek: null, lastMonth: null, thisMonth: null });
-      setManualAdData(null); 
-      setMemo({}); setAdHistory({}); 
+      setMemo({}); 
       setWorkLogs({ remarks: [], recruitments: [], interviews: [] });
-      // [수정 3] 초기화 시 구조 유지
       setReportFiles({ '1': Array(6).fill(null), '2': Array(6).fill(null) });
       alert("초기화되었습니다.");
   };
@@ -170,46 +145,13 @@ function App() {
       } catch (e) { console.error(e); alert("다운로드 오류: " + e.message); }
   };
 
-  const mergedAdData = useMemo(() => {
-      const weekly = persistedData.weekly || [];
-      const monthly = persistedData.monthly || [];
-      const manual = manualAdData?.data || []; 
-
-      let combined = [];
-      
-      if (weekly.length === 0 && monthly.length === 0) {
-          combined = [];
-      } else if (weekly.length === 0) {
-          combined = monthly;
-      } else if (monthly.length === 0) {
-          combined = weekly;
-      } else {
-          const monthlyMap = new Map(monthly.map(item => [item.nick, item]));
-          combined = weekly.map(wItem => {
-              const mItem = monthlyMap.get(wItem.nick);
-              if (mItem) {
-                  const unionTypes = new Set([...wItem.adEligibleTypes, ...mItem.adEligibleTypes]);
-                  return { ...wItem, adEligibleTypes: Array.from(unionTypes) };
-              }
-              return wItem;
-          });
-      }
-
-      const manualMarked = manual.map(item => ({ ...item, isManual: true }));
-      return [...manualMarked, ...combined];
-
-  }, [persistedData.weekly, persistedData.monthly, manualAdData]);
-
   const TABS = [
     { id: 'guide', label: '📖 설명서' },
     { id: 'weekly', label: '📊 주간 대시보드' },
     { id: 'monthly', label: '📅 월간 대시보드' },
     { id: 'report', label: '📝 성과 보고서' },
-    { id: 'ad', label: '📢 광고 관리' },
     { id: 'revenue', label: '💰 월매출 비교' },
   ];
-
-  const currentData = activeTab === 'monthly' ? persistedData.monthly : persistedData.weekly;
 
   return (
     <div className={`min-h-screen font-sans transition-colors duration-300 ${isDark ? 'dark bg-gray-900 text-gray-100' : 'bg-gray-100 text-gray-800'} pb-20`}>
@@ -271,17 +213,6 @@ function App() {
           {activeTab === 'weekly' && (persistedData.weekly ? <DashboardView data={persistedData.weekly} memo={memo} setMemo={setMemo} isDark={isDark} /> : <EmptyState />)}
           {activeTab === 'monthly' && (persistedData.monthly ? <DashboardView data={persistedData.monthly} memo={memo} setMemo={setMemo} isMonthly isDark={isDark} /> : <EmptyState type="monthly" />)}
           
-          {activeTab === 'ad' && (
-              <AdManager 
-                data={mergedAdData || []} 
-                history={adHistory} 
-                setHistory={setAdHistory}
-                manualAdData={manualAdData}
-                onUploadManual={(e)=>handleUpload(e, 'manualAd')}
-                onResetManual={resetManualAdData}
-              />
-          )}
-          
           {activeTab === 'revenue' && (persistedData.revSummary ? <RevenuePage summary={persistedData.revSummary} memo={memo} setMemo={setMemo} /> : <EmptyState type="monthly" />)}
           
           {activeTab === 'report' && (
@@ -289,8 +220,6 @@ function App() {
           )}
         </div>
       </div>
-      
-      {currentData && <AiChatbot data={currentData} />}
     </div>
   );
 }

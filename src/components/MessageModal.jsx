@@ -1,8 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { generateAiAdvice } from '../utils/aiManager'; 
-import { Sparkles } from 'lucide-react'; 
 
-// ... (getCalculatedDates 함수 및 SCRIPTS 상수는 기존 코드와 동일하므로 생략 - 파일 상단에 유지해주세요) ...
 const getCalculatedDates = () => {
   const today = new Date();
   const nextMonth = new Date(today.getFullYear(), today.getMonth() + 1, 1);
@@ -97,12 +94,6 @@ export default function MessageModal({ isOpen, onClose, counselor }) {
     }
   }, [activeTab, counselor, dates]);
 
-  const handleAiWrite = () => {
-    if (!counselor) return;
-    const aiText = generateAiAdvice(counselor, activeTab);
-    setText(aiText);
-  };
-
   const copyToClipboard = () => {
     navigator.clipboard.writeText(text);
     alert('메시지가 복사되었습니다!');
@@ -158,18 +149,6 @@ export default function MessageModal({ isOpen, onClose, counselor }) {
           <button onClick={() => setActiveTab('WARN')} className={warnStyle}>⚠️ 경고</button>
           <button onClick={() => setActiveTab('BLIND')} className={blindStyle}>🚫 안내</button>
         </div>
-
-        {/* [수정] 조건부 렌더링: 신규, 경고, 안내 탭에서는 AI 버튼 숨김 */}
-        {!['NEW', 'WARN', 'BLIND'].includes(activeTab) && (
-            <div className="flex justify-end mb-2">
-                <button 
-                    onClick={handleAiWrite}
-                    className="flex items-center gap-1.5 text-xs font-bold bg-gradient-to-r from-indigo-500 to-purple-500 text-white px-3 py-1.5 rounded-full hover:from-indigo-600 hover:to-purple-600 transition shadow-sm transform hover:scale-105"
-                >
-                    <Sparkles size={12} fill="currentColor" /> AI 매니저로 다시 쓰기
-                </button>
-            </div>
-        )}
 
         <div className="relative">
           <textarea

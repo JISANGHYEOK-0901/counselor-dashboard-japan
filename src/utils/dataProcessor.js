@@ -5,20 +5,9 @@ import * as XLSX from 'xlsx';
 // ==========================================
 
 export const AD_CYCLES = {
-  '그린': { '전화': { '메인': 4, '타로': 4, '사주': 2, '신점': 3 }, '채팅': { '메인': 2, '타로': 2, '사주': 1, '신점': 1 } },
-  '퍼플': { '전화': { '메인': 6, '타로': 6, '사주': 2, '신점': 5 }, '채팅': { '메인': 2, '타로': 2, '사주': 1, '신점': 1 } }
-};
-
-const LEVEL_STANDARDS = {
-  '그린1단계': { revenue: 300000, months: 1 }, '그린2단계': { revenue: 850000, months: 1 }, '그린3단계': { revenue: 2750000, months: 2 },
-  '그린4단계': { revenue: 5000000, months: 2 }, '그린5단계': { revenue: 8000000, months: 2 }, '그린6단계': { revenue: 11000000, months: 3 },
-  '퍼플1단계': { revenue: 600000, months: 1 }, '퍼플2단계': { revenue: 1600000, months: 2 }, '퍼플3단계': { revenue: 5200000, months: 2 },
-  '퍼플4단계': { revenue: 9300000, months: 3 }, '퍼플5단계': { revenue: 14500000, months: 3 }, '퍼플6단계': { revenue: 21000000, months: 3 }
-};
-
-const SETTLEMENT_RATIOS = {
-  '퍼플6단계': 0.70, '퍼플5단계': 0.66, '퍼플4단계': 0.62, '퍼플3단계': 0.58, '퍼플2단계': 0.54, '퍼플1단계': 0.50, '퍼플0단계': 0.45,
-  '그린6단계': 0.70, '그린5단계': 0.66, '그린4단계': 0.62, '그린3단계': 0.58, '그린2단계': 0.54, '그린1단계': 0.50, '그린0단계': 0.45
+  '그린': { '전화': { '메인': 4, '타로': 4, '사주': 2, '신점': 3, '영감영시': 3 }, '채팅': { '메인': 2, '타로': 2, '사주': 1, '신점': 1, '영감영시': 1 } },
+  '퍼플': { '전화': { '메인': 6, '타로': 6, '사주': 2, '신점': 5, '영감영시': 5 }, '채팅': { '메인': 2, '타로': 2, '사주': 1, '신점': 1, '영감영시': 1 } },
+  'PVJ': { '전화': { '메인': 6, '타로': 6, '사주': 2, '신점': 5, '영감영시': 5 }, '채팅': { '메인': 2, '타로': 2, '사주': 1, '신점': 1, '영감영시': 1 } }
 };
 
 const normalize = (val) => String(val || '').replace(/\s+/g, '').trim();
@@ -73,6 +62,7 @@ const findVal = (row, ...candidates) => {
   return undefined;
 };
 
+// [복구] 요청하신 회사 양식 코드 원본 적용
 export const analyzeReasonAndGoal = (timeRate, revRate, hasCur, hasPrev, curTimeSeconds) => {
   const noChangeThreshold = 0.07; 
   const THIRTY_HOURS_SEC = 30 * 60 * 60; 
@@ -112,17 +102,26 @@ export const aggregateData = (rawData) => {
         let realName = normalize(findVal(row, '이름', '실명'));
         if (!realName && nick === lastMeta.nick) realName = lastMeta.realName; else lastMeta.realName = realName;
 
-        let category = cleanStr(findVal(row, '카테고리', '상담분야'));
-        if (!category && nick === lastMeta.nick) category = lastMeta.category; else lastMeta.category = category;
+        let category, rawLevelCat, levelVal;
 
-        let rawLevelCat = row['단계'] || findVal(row, '등급분류', '단계(그린,퍼플)', '등급');
+        if (row['구분']) {
+            rawLevelCat = cleanStr(row['구분']); 
+            category = cleanStr(row['카테고리']); 
+            levelVal = cleanStr(row['단계']);
+        } else {
+            category = cleanStr(findVal(row, '카테고리', '상담분야'));
+            rawLevelCat = row['단계'] || findVal(row, '등급분류', '등급');
+            levelVal = row['단계_1'] || findVal(row, '상세단계', '레벨');
+        }
+
+        if (!category && nick === lastMeta.nick) category = lastMeta.category; else lastMeta.category = category;
+        
         let levelCat = normalizeLevel(rawLevelCat);
         if (!levelCat && nick === lastMeta.nick) levelCat = lastMeta.levelCat; else lastMeta.levelCat = levelCat;
-
-        let levelVal = row['단계_1'] || findVal(row, '상세단계', '레벨', '단계');
+        
         if (!levelVal && nick === lastMeta.nick) levelVal = lastMeta.levelVal; else lastMeta.levelVal = levelVal;
 
-        let phone = findVal(row, '전화번호', '연락처');
+        let phone = findVal(row, '직통전화', '전화번호', '연락처');
         if (!phone && nick === lastMeta.nick) phone = lastMeta.phone; else lastMeta.phone = phone;
 
         let memo = findVal(row, '메모', '비고', '특이사항');
@@ -142,37 +141,17 @@ export const aggregateData = (rawData) => {
 
         const rowKeys = Object.keys(row);
         let revKey = rowKeys.find(k => { const n = k.replace(/\s+/g, ''); return n.includes('전체정산') && n.includes('금액'); });
-        entry.curRev += parseNum(revKey ? row[revKey] : findVal(row, '전체정산금액', '전체정산 금액')); 
+        entry.curRev += parseNum(revKey ? row[revKey] : findVal(row, '전체정산금액', '총매출')); 
         
         entry.curTime += parseTime(findVal(row, '접속시간'));
 
-        let settleTimeKey = rowKeys.find(k => { const n = k.replace(/\s+/g, ''); return n.includes('전체정산') && !n.includes('금액'); });
-        entry.curSettleTime += parseTime(row[settleTimeKey]);
+        let settleTimeKey = rowKeys.find(k => { const n = k.replace(/\s+/g, ''); return n.includes('전체정산') && n.includes('초단위'); });
+        entry.curSettleTime += parseTime(settleTimeKey ? row[settleTimeKey] : findVal(row, '전체정산시간'));
 
-        // [수정] 서비스 인식 로직 강화 (로그 추가)
-        // 1. 헤더로 찾기 ('제공서비스', '서비스' 등)
-        let srv = findVal(row, '제공서비스', '서비스', '상담서비스');
-        
-        // 2. 못 찾았다면, 모든 컬럼 값을 뒤져서 '채팅상담'이나 '전화상담'이 들어있는지 확인 (방어 로직)
-        if (!srv) {
-            const rowValues = Object.values(row);
-            srv = rowValues.find(v => {
-                const s = String(v);
-                return s.includes('채팅상담') || s.includes('전화상담');
-            });
-        }
-
-        const srvStr = String(srv || '');
-        if (srvStr && !entry.services.includes(srvStr)) {
-            entry.services += `, ${srvStr}`;
-        }
-
-        
-
-        const cf = parseNum(findVal(row, '코인콜수 실패'));
-        const cs = parseNum(findVal(row, '코인콜수 성공'));
-        const pf = parseNum(findVal(row, '060콜수 실패'));
-        const ps = parseNum(findVal(row, '060콜수 성공'));
+        const cf = parseNum(findVal(row, '코인콜수실패', '코인콜수 실패'));
+        const cs = parseNum(findVal(row, '코인콜수성공', '코인콜수 성공'));
+        const pf = parseNum(findVal(row, '060콜수실패', '060콜수 실패'));
+        const ps = parseNum(findVal(row, '060콜수성공', '060콜수 성공'));
         
         entry.coinFail += cf; entry.coinSuccess += cs; entry.coinTotal += (cf + cs);
         entry.phoneFail += pf; entry.phoneSuccess += ps; entry.phoneTotal += (pf + ps);
@@ -188,9 +167,10 @@ export const aggregateData = (rawData) => {
     return Object.values(map).map(row => {
         row.unanswered = Math.max(0, row.reviews - row.answers);
         let ln = parseInt(String(row.levelVal || '').replace(/[^0-9]/g, '')) || 0;
-        if (ln === 0 && row.levelCat) ln = parseInt(String(row.levelCat).replace(/[^0-9]/g, '')) || 0;
+        
         if (row.levelCat.includes('그린')) row.levelCat = '그린';
         else if (row.levelCat.includes('퍼플')) row.levelCat = '퍼플';
+
         row.levelStr = ln > 0 ? `${ln}단계` : (row.levelVal || '0단계');
         row.levelNum = ln;
         return row;
@@ -203,23 +183,27 @@ export const readData = (input, type = 'file') => {
       const ws = wb.Sheets[wb.SheetNames[0]];
       const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
       let headerRowIndex = -1;
+      
       for (let i = 0; i < Math.min(aoa.length, 100); i++) {
         const row = aoa[i];
         if (Array.isArray(row)) {
           const rowStr = row.map(cell => String(cell || '')).join('').replace(/\s+/g, '');
-          if (rowStr.includes('닉네임')) { headerRowIndex = i; break; }
+          if (rowStr.includes('닉네임') || rowStr.includes('이름')) { headerRowIndex = i; break; }
         }
       }
-      if (headerRowIndex === -1) throw new Error("데이터에서 '닉네임' 열을 찾을 수 없습니다.");
+      if (headerRowIndex === -1) throw new Error("헤더(닉네임/이름)를 찾을 수 없습니다.");
+      
       const rawHeaders = aoa[headerRowIndex];
       const uniqueHeaders = [];
       const headerCount = {};
+      
       rawHeaders.forEach((h) => {
           let headerName = (h && typeof h === 'string') ? h.trim() : '';
           if (!headerName) { uniqueHeaders.push(`__EMPTY_${uniqueHeaders.length}`); return; }
           if (headerCount[headerName] === undefined) { headerCount[headerName] = 0; uniqueHeaders.push(headerName); } 
           else { headerCount[headerName]++; uniqueHeaders.push(`${headerName}_${headerCount[headerName]}`); }
       });
+      
       const rawData = [];
       for (let i = headerRowIndex + 1; i < aoa.length; i++) {
         const row = aoa[i];
@@ -236,12 +220,23 @@ export const readData = (input, type = 'file') => {
       }
       return rawData;
     };
-    if (type === 'paste') { try { const wb = XLSX.read(input, { type: 'string' }); resolve(processWorkbook(wb)); } catch (err) { reject(err); } } 
-    else { const reader = new FileReader(); reader.readAsArrayBuffer(input); reader.onload = (e) => { try { const wb = XLSX.read(e.target.result, { type: 'array' }); resolve(processWorkbook(wb)); } catch (err) { reject(err); } }; reader.onerror = (err) => reject(err); }
+
+    if (type === 'paste') { 
+        try { const wb = XLSX.read(input, { type: 'string' }); resolve(processWorkbook(wb)); } 
+        catch (err) { reject(err); } 
+    } else { 
+        const reader = new FileReader(); 
+        reader.readAsArrayBuffer(input); 
+        reader.onload = (e) => { 
+            try { const wb = XLSX.read(e.target.result, { type: 'array' }); resolve(processWorkbook(wb)); } 
+            catch (err) { reject(err); } 
+        }; 
+        reader.onerror = (err) => reject(err); 
+    }
   });
 };
 
-export const processWeeklyAnalysis = (currentRaw, pastRaw = [], historyData = {}) => {
+export const processWeeklyAnalysis = (currentRaw, pastRaw = []) => {
   const currentData = aggregateData(currentRaw || []);
   const pastData = aggregateData(pastRaw || []);
   
@@ -253,14 +248,14 @@ export const processWeeklyAnalysis = (currentRaw, pastRaw = [], historyData = {}
   });
 
   let results = currentData.map(row => {
-    const { nick, realName, category, levelCat, levelStr, levelNum, phone, curRev, curTime, curSettleTime, curMissed, unanswered, services } = row;
+    const { nick, realName, category, levelCat, levelStr, levelNum, phone, curRev, curTime, curSettleTime, curMissed, unanswered } = row;
     let prevRow = null;
     let remarks = [];
     let isNew = false;
 
-    if (realName && pastByRealName[realName]) { prevRow = pastByRealName[realName]; if (prevRow.nick !== nick) remarks.push(`활동명변경(${prevRow.nick} > ${nick})`); } 
+    if (realName && pastByRealName[realName]) { prevRow = pastByRealName[realName]; if (prevRow.nick !== nick) remarks.push(`활동명변경`); } 
     else if (pastByNick[nick]) { prevRow = pastByNick[nick]; } 
-    else { isNew = true; remarks.push(`신규상담사(${category}_${realName}_${nick}, ${phone})`); }
+    else { isNew = true; remarks.push(`신규`); }
 
     const prevRev = prevRow ? prevRow.curRev : 0;
     const prevTime = prevRow ? prevRow.curTime : 0;
@@ -270,7 +265,7 @@ export const processWeeklyAnalysis = (currentRaw, pastRaw = [], historyData = {}
     const revRate = prevRow ? calcRate(curRev, prevRev) : 0;
     const timeRate = prevRow ? calcRate(curTime, prevTime) : 0;
     const analysis = analyzeReasonAndGoal(timeRate, revRate, true, !!prevRow, curTime);
-    if (isNew) { analysis.reason = '신규 상담사'; }
+    if (isNew) { analysis.reason = '신규'; }
 
     const issues = [];
     if (prevRow && (prevTime - curTime >= 20 * 60)) issues.push('A');
@@ -278,32 +273,29 @@ export const processWeeklyAnalysis = (currentRaw, pastRaw = [], historyData = {}
     if (curMissed >= 10) issues.push('C');
     if (unanswered >= 5) issues.push('D');
 
-    // [중요] 채팅 가능 여부 판단
-    const hasChat = String(services).includes('채팅');
     const adEligibleTypes = [];
-    const isGreen = levelCat.includes('그린');
-    const isPurple = levelCat.includes('퍼플');
+    const cycleConfig = AD_CYCLES[levelCat];
 
-    if ((isGreen || isPurple) && levelNum >= 1) {
+    if (cycleConfig && levelNum >= 1) {
         let catKey = '기타';
-        if (category.includes('타로')) catKey = '타로';
-        else if (category.includes('사주')) catKey = '사주';
+        if (category.includes('타로') || category.includes('タロット')) catKey = '타로';
+        else if (category.includes('사주') || category.includes('四柱推命')) catKey = '사주';
         else if (category.includes('신점')) catKey = '신점';
+        else if (category.includes('영감영시') || category.includes('霊感霊視')) catKey = '영감영시';
 
         if (catKey !== '기타') {
             adEligibleTypes.push(`전화(${catKey})`);
-            
-            // 채팅이 있으면 채팅 관련 버튼 추가
-            if (hasChat) {
-                adEligibleTypes.push(`채팅(${catKey})`);
-                adEligibleTypes.push('채팅(메인)');
-            }
+            adEligibleTypes.push(`채팅(${catKey})`);
+            adEligibleTypes.push('채팅(메인)');
             
             let canPhoneMain = false;
             const settleHours = curSettleTime / 3600; 
+            
+            const isHighTier = levelCat.includes('퍼플') || levelCat.includes('PVJ');
+            const limit = isHighTier ? 50 : 30;
+
             if (levelNum >= 3) { canPhoneMain = true; } 
             else if (levelNum >= 1) {
-                const limit = isPurple ? 50 : 30; 
                 if (settleHours >= limit) canPhoneMain = true;
             }
             if (canPhoneMain) adEligibleTypes.push('전화(메인)');
@@ -328,42 +320,19 @@ export const processWeeklyAnalysis = (currentRaw, pastRaw = [], historyData = {}
           results.push({
               nick: row.nick, realName: row.realName, category: row.category, levelCat: row.levelCat, level: row.levelStr, levelNum: row.levelNum,
               curRev: 0, prevRev: row.curRev, revDelta: 0 - row.curRev, revRate: -1, curTime: 0, prevTime: row.curTime, timeDelta: 0 - row.curTime, timeRate: -1, curSettleTime: 0,
-              unanswered: 0, curMissed: 0, remarks: '블라인드 상담사', issues: [], adEligibleTypes: [], status: 'blind',
+              unanswered: 0, curMissed: 0, remarks: '블라인드', issues: [], adEligibleTypes: [], status: 'blind',
               reviews: 0, answers: 0, satisfaction: 0, coinTotal:0, coinSuccess:0, coinFail:0, phoneTotal:0, phoneSuccess:0, phoneFail:0,
-              memo: row.memo, reason: '블라인드 상담사', goal: '-'
+              memo: row.memo, reason: '블라인드', goal: '-'
           });
       }
   });
   return results;
 };
 
-export const processMonthlyAnalysis = (thisMonth, lastMonth = []) => {
-    const basicData = processWeeklyAnalysis(thisMonth, lastMonth);
-    return basicData.map(row => {
-        const issues = [];
-        if (row.curMissed >= 10) issues.push('C(월간부재)'); 
-        if (row.curTime < 60 * 60) issues.push('시간미달'); 
-        let promotionStatus = '-';
-        const nextLevelNum = row.levelNum + 1;
-        const cleanLevelCat = row.levelCat.includes('퍼플') ? '퍼플' : '그린';
-        const currentFullLevel = `${cleanLevelCat}${row.levelNum}단계`; 
-        const nextFullLevel = `${cleanLevelCat}${nextLevelNum}단계`; 
-        const ratio = SETTLEMENT_RATIOS[currentFullLevel] || 0.45;
-        const mySettleAmount = Math.floor(row.curRev * ratio); 
-        if (LEVEL_STANDARDS[nextFullLevel]) {
-            const { revenue: targetRev, months: targetMonths } = LEVEL_STANDARDS[nextFullLevel];
-            if (mySettleAmount >= targetRev) {
-                if (targetMonths === 1) promotionStatus = `🚀 승급가능 (${nextFullLevel})`;
-                else promotionStatus = `⏳ 1달 달성 (필요:${targetMonths}개월)`;
-            } else promotionStatus = `-${((targetRev - mySettleAmount)/10000).toFixed(0)}만 부족`;
-        } else if (row.levelNum >= 6) promotionStatus = '👑 최고단계';
-        return { ...row, issues, promotionStatus, mySettle: mySettleAmount };
-    });
-};
 export const processPerformanceReport = (currentRaw, pastRaw) => processWeeklyAnalysis(currentRaw, pastRaw);
 export const processRevenueSummary = (thisMonthRaw, lastMonthRaw) => {
     const analyzedCurrent = processWeeklyAnalysis(thisMonthRaw, lastMonthRaw);
-    const blindList = analyzedCurrent.filter(r => r.status === 'blind').map(r => ({ nick: r.nick, info: `블라인드상담사(${r.category}_${r.realName}_${r.nick}, ${r.levelCat} ${r.level})`, prevRev: r.prevRev }));
+    const blindList = analyzedCurrent.filter(r => r.status === 'blind').map(r => ({ nick: r.nick, info: `블라인드(${r.category}_${r.realName})`, prevRev: r.prevRev }));
     const newList = analyzedCurrent.filter(r => r.status === 'new').map(r => ({ nick: r.nick, info: r.remarks, curRev: r.curRev }));
     const activeMembers = analyzedCurrent.filter(r => r.status !== 'blind');
     const totalRevThis = activeMembers.reduce((acc, r) => acc + r.curRev, 0);
